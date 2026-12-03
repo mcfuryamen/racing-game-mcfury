@@ -21,12 +21,12 @@ export const FINISH_SLOWMO_SECONDS = 1.2;
 // The six cars on the grid. Each has its own silhouette colour, name and
 // handling character; the player drives the amber car, AURA.
 export const CARS = [
-  { name: 'AURA', color: '#ffb020', dark: '#c47a00', topSpeed: 342, accel: 235, grip: 3.4, handling: 2.55, isPlayer: true },
-  { name: 'COMET', color: '#2fd6c8', dark: '#0f8a80', topSpeed: 338, accel: 232, grip: 3.3, handling: 2.5, isPlayer: false },
-  { name: 'VEX', color: '#b678ff', dark: '#7a3fd1', topSpeed: 346, accel: 228, grip: 3.1, handling: 2.4, isPlayer: false },
-  { name: 'RUST', color: '#ff6a3d', dark: '#c23a12', topSpeed: 334, accel: 240, grip: 3.5, handling: 2.65, isPlayer: false },
-  { name: 'MOSS', color: '#7ddc4a', dark: '#4a9a1e', topSpeed: 336, accel: 230, grip: 3.45, handling: 2.45, isPlayer: false },
-  { name: 'SLATE', color: '#7ea8ff', dark: '#3f66c9', topSpeed: 340, accel: 234, grip: 3.2, handling: 2.6, isPlayer: false },
+  { name: 'AURA', color: '#ffb020', dark: '#c47a00', topSpeed: 342, accel: 235, grip: 3.4, handling: 2.55, isPlayer: true, bodyLen: 50, bodyWid: 26, nose: 'pointed', spoiler: true },
+  { name: 'COMET', color: '#2fd6c8', dark: '#0f8a80', topSpeed: 338, accel: 232, grip: 3.3, handling: 2.5, isPlayer: false, bodyLen: 44, bodyWid: 22, nose: 'rounded', spoiler: false },
+  { name: 'VEX', color: '#b678ff', dark: '#7a3fd1', topSpeed: 346, accel: 228, grip: 3.1, handling: 2.4, isPlayer: false, bodyLen: 48, bodyWid: 24, nose: 'pointed', spoiler: true },
+  { name: 'RUST', color: '#ff6a3d', dark: '#c23a12', topSpeed: 334, accel: 240, grip: 3.5, handling: 2.65, isPlayer: false, bodyLen: 46, bodyWid: 27, nose: 'flat', spoiler: true },
+  { name: 'MOSS', color: '#7ddc4a', dark: '#4a9a1e', topSpeed: 336, accel: 230, grip: 3.45, handling: 2.45, isPlayer: false, bodyLen: 42, bodyWid: 22, nose: 'rounded', spoiler: false },
+  { name: 'SLATE', color: '#7ea8ff', dark: '#3f66c9', topSpeed: 340, accel: 234, grip: 3.2, handling: 2.6, isPlayer: false, bodyLen: 47, bodyWid: 23, nose: 'flat', spoiler: false },
 ];
 
 // How much faster/slower the AI runs when far ahead/behind the player,

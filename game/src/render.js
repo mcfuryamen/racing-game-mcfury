@@ -1,7 +1,7 @@
 // All drawing: the canyon backdrop and the track are painted once into
 // an offscreen canvas, then each frame draws the visible slice, the cars,
 // skid marks, dust and the HUD (lap, speed, position, timer, minimap).
-import { CAR, RACE_LAPS, TRACK_HALF_WIDTH, VIEW, WORLD } from './config.js';
+import { CAR, CARS, RACE_LAPS, TRACK_HALF_WIDTH, VIEW, WORLD } from './config.js';
 import { SCREEN_COUNTDOWN, SCREEN_FINISH, SCREEN_RACE, SCREEN_TITLE } from './world.js';
 import { mulberry32, range } from './random.js';
 
@@ -20,9 +20,18 @@ function paintBackdrop(track) {
   const g = canvas.getContext('2d');
   const rng = mulberry32(77031);
 
-  // Desert floor with soft dunes.
-  g.fillStyle = SAND;
+  // Sunset desert floor: warm orange near the low sun, duskier toward
+  // the far edge, so the canyon reads as sunset, not flat sand.
+  const dusk = g.createLinearGradient(0, 0, 0, WORLD.height);
+  dusk.addColorStop(0, '#f2a45e');
+  dusk.addColorStop(0.45, '#e5a05e');
+  dusk.addColorStop(0.75, '#cf8a4c');
+  dusk.addColorStop(1, '#b96f3e');
+  g.fillStyle = dusk;
   g.fillRect(0, 0, WORLD.width, WORLD.height);
+  // Low-sun glow removed in v2 size pass: the radial alpha wash doubled
+  // per-pixel colour variation and pushed the cover PNG over 256 KiB.
+  // The vertical dusk gradient alone carries the sunset read.
   for (let i = 0; i < 46; i += 1) {
     g.fillStyle = rng() > 0.5 ? SAND_DARK : '#e8b878';
     g.globalAlpha = 0.25 + rng() * 0.2;
@@ -32,20 +41,62 @@ function paintBackdrop(track) {
   }
   g.globalAlpha = 1;
   // Speckles: stones and scrub.
-  for (let i = 0; i < 2600; i += 1) {
+  for (let i = 0; i < 900; i += 1) {
     g.fillStyle = rng() > 0.5 ? '#b57e42' : '#f0c184';
     g.globalAlpha = 0.25 + rng() * 0.45;
     g.fillRect(range(rng, 0, WORLD.width), range(rng, 0, WORLD.height), 2 + rng() * 3, 2 + rng() * 3);
   }
   g.globalAlpha = 1;
   // Scrub bushes, kept off the asphalt.
-  for (let i = 0; i < 240; i += 1) {
+  for (let i = 0; i < 170; i += 1) {
     const x = range(rng, 20, WORLD.width - 20);
     const y = range(rng, 20, WORLD.height - 20);
     g.fillStyle = '#7a8c3f';
     g.globalAlpha = 0.5 + rng() * 0.4;
     g.beginPath();
     g.arc(x, y, 4 + rng() * 7, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  // Canyon strata: layered rock bands hugging the outer side of the
+  // loop (outward = away from the track centroid), plus scattered slabs.
+  const cx = track.samples.reduce((a, s) => a + s.x, 0) / track.samples.length;
+  const cy = track.samples.reduce((a, s) => a + s.y, 0) / track.samples.length;
+  const strata = ['#a85f2a', '#8f4a20', '#c07a3a'];
+  for (let band = 0; band < 3; band += 1) {
+    const off = TRACK_HALF_WIDTH + 16 + band * 18;
+    g.strokeStyle = strata[band];
+    // Solid bands (no alpha): flat rock colours compress far better than
+    // translucent ones over the gradient, and read just as well.
+    g.globalAlpha = 1;
+    g.lineWidth = 16 - band * 2;
+    g.lineJoin = 'round';
+    g.beginPath();
+    track.samples.forEach((s, i) => {
+      const dx = s.x - cx;
+      const dy = s.y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      const px = s.x + (dx / d) * off;
+      const py = s.y + (dy / d) * off;
+      if (i % 4 !== 0) return;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    });
+    g.closePath();
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  for (let i = 0; i < 40; i += 1) {
+    const s = track.samples[Math.floor(rng() * track.samples.length)];
+    const dx = s.x - cx;
+    const dy = s.y - cy;
+    const d = Math.hypot(dx, dy) || 1;
+    const off = TRACK_HALF_WIDTH + 60 + rng() * 220;
+    const rx = s.x + (dx / d) * off + (rng() - 0.5) * 60;
+    const ry = s.y + (dy / d) * off + (rng() - 0.5) * 60;
+    g.fillStyle = ['#9c5a24', '#7e4420', '#b06a30'][Math.floor(rng() * 3)];
+    g.globalAlpha = 0.35 + rng() * 0.3;
+    g.beginPath();
+    g.ellipse(rx, ry, 10 + rng() * 30, 6 + rng() * 12, rng() * Math.PI, 0, Math.PI * 2);
     g.fill();
   }
   g.globalAlpha = 1;
@@ -119,41 +170,95 @@ function paintBackdrop(track) {
 }
 
 function drawCar(g, car) {
+  const def = car.def;
+  const L = def.bodyLen || CAR.length;
+  const W = def.bodyWid || CAR.width;
   g.save();
   g.translate(car.x, car.y);
   g.rotate(car.angle);
-  // Shadow.
-  g.fillStyle = 'rgba(0,0,0,0.28)';
+  // Long sunset shadow, cast down-right away from the low sun.
+  g.fillStyle = 'rgba(70,25,0,0.26)';
   g.beginPath();
-  g.ellipse(2, 4, CAR.length / 2 + 2, CAR.width / 2 + 2, 0, 0, Math.PI * 2);
+  g.ellipse(11, 15, L / 2 + 4, W / 2 + 2, 0.35, 0, Math.PI * 2);
   g.fill();
-  // Body.
-  g.fillStyle = car.def.color;
-  roundRect(g, -CAR.length / 2, -CAR.width / 2, CAR.length, CAR.width, 7);
+  // Player halo so AURA (amber) stands out in a pack.
+  if (def.isPlayer) {
+    g.strokeStyle = 'rgba(255,176,32,0.30)';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.ellipse(0, 0, L / 2 + 7, W / 2 + 7, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.ellipse(0, 0, L / 2 + 4, W / 2 + 4, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+  // Body silhouette: per-car nose shape, with a firm white outline.
+  carBodyPath(g, L, W, def.nose);
+  g.fillStyle = def.color;
   g.fill();
-  g.fillStyle = car.def.dark;
-  roundRect(g, -CAR.length / 2, -CAR.width / 2, CAR.length, 5, 3);
+  g.strokeStyle = 'rgba(255,255,255,0.95)';
+  g.lineWidth = 2;
+  g.stroke();
+  // Dark side skirts.
+  g.fillStyle = def.dark;
+  roundRect(g, -L / 2 + 2, -W / 2, L - 4, 5, 2);
   g.fill();
-  roundRect(g, -CAR.length / 2, CAR.width / 2 - 5, CAR.length, 5, 3);
+  roundRect(g, -L / 2 + 2, W / 2 - 5, L - 4, 5, 2);
   g.fill();
-  // Nose stripe and spoiler.
+  // Nose stripe.
   g.fillStyle = 'rgba(255,255,255,0.85)';
-  g.fillRect(2, -3, CAR.length / 2 - 2, 6);
-  g.fillStyle = car.def.dark;
-  g.fillRect(-CAR.length / 2 - 2, -CAR.width / 2 - 1, 5, CAR.width + 2);
-  // Windshield and roof.
+  g.fillRect(2, -3, L / 2 - 2, 6);
+  // Spoiler (or a plain rear lip for the spoiler-less cars).
+  if (def.spoiler) {
+    g.fillStyle = def.dark;
+    g.fillRect(-L / 2 - 3, -W / 2 - 1, 5, W + 2);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillRect(-L / 2 - 3, -W / 2 - 1, 5, 2);
+  } else {
+    g.fillStyle = def.dark;
+    g.fillRect(-L / 2 - 1, -W / 2, 3, W);
+  }
+  // Windshield (front) and roof panel (rear) with the number on it.
   g.fillStyle = '#20242e';
-  roundRect(g, -2, -CAR.width / 2 + 4, 16, CAR.width - 8, 4);
+  roundRect(g, 8, -W / 2 + 4, L / 2 - 10, W - 8, 4);
+  g.fill();
+  roundRect(g, -L / 2 + 8, -W / 2 + 4, 18, W - 8, 4);
   g.fill();
   g.fillStyle = 'rgba(255,255,255,0.22)';
-  g.fillRect(2, -CAR.width / 2 + 5, 4, CAR.width - 10);
-  // Number on the roof.
+  g.fillRect(10, -W / 2 + 5, 4, W - 10);
+  // Number on the roof, bigger than v1 so it reads at contact-sheet size.
   g.fillStyle = '#ffffff';
-  g.font = 'bold 11px system-ui, sans-serif';
+  g.font = 'bold 14px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(car.gridNumber || ''), -12, 0);
+  g.fillText(String(car.gridNumber || ''), -L / 2 + 17, 0);
   g.restore();
+}
+
+/** Trace one car body's outline: pointed nose, or a rounded/flat rect. */
+function carBodyPath(g, L, W, nose) {
+  const hl = L / 2;
+  const hw = W / 2;
+  const r = nose === 'flat' ? 3 : 8;
+  g.beginPath();
+  if (nose === 'pointed') {
+    g.moveTo(-hl + r, -hw);
+    g.lineTo(hl - 10, -hw);
+    g.quadraticCurveTo(hl + 4, 0, hl - 10, hw);
+    g.lineTo(-hl + r, hw);
+    g.quadraticCurveTo(-hl, hw, -hl, hw - r);
+    g.lineTo(-hl, -hw + r);
+    g.quadraticCurveTo(-hl, -hw, -hl + r, -hw);
+  } else {
+    g.moveTo(-hl + r, -hw);
+    g.arcTo(hl, -hw, hl, hw, r);
+    g.arcTo(hl, hw, -hl, hw, r);
+    g.arcTo(-hl, hw, -hl, -hw, r);
+    g.arcTo(-hl, -hw, hl, -hw, r);
+  }
+  g.closePath();
 }
 
 function roundRect(g, x, y, w, h, r) {
@@ -239,7 +344,7 @@ function drawHud(g, world) {
   }
   // Bottom-left: controls reminder (small, off the road).
   g.fillStyle = 'rgba(12,14,20,0.55)';
-  roundRect(g, 16, VIEW.height - 44, 330, 28, 8);
+  roundRect(g, 16, VIEW.height - 44, 380, 28, 8);
   g.fill();
   g.fillStyle = '#dfe3ea';
   g.font = '13px system-ui, sans-serif';
@@ -275,6 +380,14 @@ function drawTitle(g, world) {
   g.fillText('Arrows / WASD to drive · Space to brake · P pause · M mute', VIEW.width / 2, 416);
   g.font = '15px system-ui, sans-serif';
   g.fillText('AURA (amber) is you — COMET · VEX · RUST · MOSS · SLATE chase you down.', VIEW.width / 2, 452);
+  // Show cars fill the empty right side: COMET parked behind AURA, both
+  // drawn big and bright on top of the dimmed backdrop.
+  g.save();
+  g.translate(1020, 600);
+  g.scale(2.2, 2.2);
+  drawCar(g, { x: -70, y: 26, angle: -0.45, def: CARS[1], gridNumber: 1 });
+  drawCar(g, { x: 0, y: 0, angle: -0.45, def: CARS[0], gridNumber: 4 });
+  g.restore();
 }
 
 function drawCountdown(g, world) {

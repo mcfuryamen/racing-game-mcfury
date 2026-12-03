@@ -30,7 +30,7 @@ export function stageShot(name, world) {
   world.countdown = 0;
   world.screen = SCREEN_RACE;
   world.raceTime = 0;
-  const seconds = name === 'finish' ? 240 : name === 'drift' ? 34 : 52;
+  const seconds = name === 'finish' ? 240 : name === 'drift' ? 32 : 50;
   for (let i = 0; i < seconds / SAMPLE; i += 1) {
     stepWorld(world, autopilot(world), SAMPLE);
     if (world.screen === SCREEN_FINISH) break;
